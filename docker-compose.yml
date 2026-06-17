@@ -1,0 +1,26 @@
+version: "3.9"
+
+networks:
+  team-internal:
+    driver: bridge
+
+services:
+  access-gate:
+    build: .
+    container_name: access-gate
+    ports:
+      - "8000:8000"           # expose ra host để nhóm khác gọi qua IP LAN
+    env_file:
+      - .env
+    volumes:
+      - ./uid_whitelist.csv:/app/uid_whitelist.csv:ro
+    restart: unless-stopped
+    networks:
+      - team-internal
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

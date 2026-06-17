@@ -1,0 +1,352 @@
+╔═══════════════════════════════════════════════════════════════════════════╗
+║                  ACCESS GATE SERVICE - DATA FLOW                          ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│  1. MQTT INPUT - Raw RFID Events                                        │
+└─────────────────────────────────────────────────────────────────────────┘
+
+    Pi RFID Simulator (Giảng viên vận hành 24/7)
+           │
+           │ MQTTS/TLS (port 8883)
+           │ Every ~10 seconds
+           ▼
+    HiveMQ Cloud Broker
+           │
+           │ Topic: smart-campus/raw/access/rfid-uid
+           │ Payload: {"event_id", "uid", "door_id", ...}
+           ▼
+    ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+    ┃   ACCESS GATE SERVICE          ┃ ◄── YOU ARE HERE
+    ┃   (Docker Container)           ┃
+    ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│  2. PROCESSING - Validation & Enrichment                                │
+└─────────────────────────────────────────────────────────────────────────┘
+
+    ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+    ┃   MQTT Service                 ┃
+    ┃   (mqtt_service.py)            ┃
+    ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+           │
+           │ Extract: uid, door_id, direction
+           ▼
+    ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+    ┃   Whitelist Service            ┃
+    ┃   (whitelist.py)               ┃
+    ┃                                ┃
+    ┃   Check: uid in csv?           ┃
+    ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+           │
+           ├─── YES → GRANTED
+           │         • Get student_id, full_name, class_name
+           │         • reason = "uid_matched"
+           │
+           └─── NO  → DENIED
+                     • student_id = null
+                     • reason = "uid_not_found"
+           │
+           ▼
+    ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+    ┃   Create AccessEvent           ┃
+    ┃   (schemas.py)                 ┃
+    ┃                                ┃
+    ┃   • event_id (new UUID)        ┃
+    ┃   • timestamp                  ┃
+    ┃   • uid, student info          ┃
+    ┃   • door_id, direction         ┃
+    ┃   • access_result              ┃
+    ┃   • reason                     ┃
+    ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+           │
+           ▼
+    ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+    ┃   Log Store                    ┃
+    ┃   (log_store.py)               ┃
+    ┃                                ┃
+    ┃   In-memory list               ┃
+    ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│  3. MQTT OUTPUT - Processed Events                                      │
+└─────────────────────────────────────────────────────────────────────────┘
+
+    ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+    ┃   MQTT Publish                 ┃
+    ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+           │
+           │ Topic: smart-campus/events/access
+           │ Payload: AccessEvent (JSON)
+           ▼
+    HiveMQ Cloud Broker
+           │
+           │ Subscribers (other teams):
+           ├─── Core Business Service
+           ├─── Analytics Service
+           └─── (Notification Service via Core)
+
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│  4. OPTIONAL - Report to Core Business                                  │
+└─────────────────────────────────────────────────────────────────────────┘
+
+    ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+    ┃   Core Business Client         ┃
+    ┃   (core_business_client.py)    ┃
+    ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+           │
+           │ HTTP POST (async, non-blocking)
+           │ URL: http://192.168.61.27:8080/api/v1/events/access
+           │
+           ├─── If Core online → Report success ✓
+           │
+           └─── If Core offline → Log warning, continue ✓
+                (Graceful degradation)
+
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│  5. REST API - Query Interface                                          │
+└─────────────────────────────────────────────────────────────────────────┘
+
+    Core Business or Analytics can query:
+    
+    GET  /                           → Service info
+    GET  /health                     → Health check ✓ (REQUIRED)
+    POST /access/check               → Manual access check
+    GET  /access/logs/recent         → Recent logs
+    GET  /access/logs/{logId}        → Specific log
+    POST /access/sync                → Sync with Core Business
+    GET  /gates/{gateId}/status      → Gate status (mock)
+    GET  /cards/{cardId}             → Card info (from whitelist)
+
+
+╔═══════════════════════════════════════════════════════════════════════════╗
+║  DATA FLOW SUMMARY                                                        ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+  Pi Simulator
+      ↓ MQTT (raw UID)
+  Access Gate
+      ├→ Validate (whitelist)
+      ├→ Enrich (student info)
+      ├→ Log (in-memory)
+      ├→ Publish (MQTT processed event)
+      └→ Report (HTTP to Core Business, optional)
+      ↓
+  Core / Analytics / Notification
+
+
+╔═══════════════════════════════════════════════════════════════════════════╗
+║  EXAMPLE: Valid UID Flow                                                  ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+  INPUT (MQTT):
+  {
+    "event_id": "raw-rfid-abc123",
+    "uid": "04:A1:B2:C3:D4:03",
+    "door_id": "gate-a",
+    "direction": "in",
+    ...
+  }
+        ↓
+  PROCESS:
+    • Lookup UID in uid_whitelist.csv
+    • Found: SV003, Le Minh Cuong, CNTT-K19
+    • Decision: GRANTED
+        ↓
+  OUTPUT (MQTT):
+  {
+    "event_id": "access-event-xyz789",
+    "uid": "04:A1:B2:C3:D4:03",
+    "student_id": "SV003",
+    "full_name": "Le Minh Cuong",
+    "class_name": "CNTT-K19",
+    "door_id": "gate-a",
+    "direction": "in",
+    "access_result": "granted",    ◄─── KEY FIELD
+    "reason": "uid_matched",
+    ...
+  }
+        ↓
+  REPORT TO CORE (Optional):
+    POST http://192.168.61.27:8080/api/v1/events/access
+    {
+      "event_id": "access-event-xyz789",
+      "uid": "04:A1:B2:C3:D4:03",
+      "access_result": "granted",
+      "student_id": "SV003",
+      ...
+    }
+
+
+╔═══════════════════════════════════════════════════════════════════════════╗
+║  EXAMPLE: Invalid UID Flow                                                ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+  INPUT (MQTT):
+  {
+    "event_id": "raw-rfid-def456",
+    "uid": "7A:9B:11:22:33:04",      ◄─── NOT IN WHITELIST
+    "door_id": "gate-a",
+    "direction": "in",
+    ...
+  }
+        ↓
+  PROCESS:
+    • Lookup UID in uid_whitelist.csv
+    • Not found
+    • Decision: DENIED
+        ↓
+  OUTPUT (MQTT):
+  {
+    "event_id": "access-event-uvw999",
+    "uid": "7A:9B:11:22:33:04",
+    "student_id": null,              ◄─── NULL
+    "full_name": null,               ◄─── NULL
+    "class_name": null,              ◄─── NULL
+    "door_id": "gate-a",
+    "direction": "in",
+    "access_result": "denied",       ◄─── KEY FIELD
+    "reason": "uid_not_found",
+    ...
+  }
+        ↓
+  REPORT TO CORE (Optional):
+    POST http://192.168.61.27:8080/api/v1/events/access
+    {
+      "event_id": "access-event-uvw999",
+      "uid": "7A:9B:11:22:33:04",
+      "access_result": "denied",
+      "student_id": null,
+      ...
+    }
+
+
+╔═══════════════════════════════════════════════════════════════════════════╗
+║  INTEGRATION PATTERNS                                                     ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+  Pattern 1: Event-driven (PRIMARY)
+  ────────────────────────────────
+    Pi → MQTT → Access Gate → MQTT → Core/Analytics
+    
+    • Real-time processing
+    • Asynchronous
+    • Loosely coupled
+    • Recommended for event streaming
+
+  Pattern 2: Request-Response (SECONDARY)
+  ───────────────────────────────────────
+    Core Business → HTTP → Access Gate
+    
+    • Query recent logs
+    • Check specific card
+    • Get gate status
+    • Synchronous queries
+
+
+╔═══════════════════════════════════════════════════════════════════════════╗
+║  KEY COMPONENTS                                                           ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+  src/services/mqtt_service.py
+    • Subscribe to input topic
+    • Process incoming events
+    • Publish to output topic
+    • Report to Core Business (async)
+  
+  src/services/whitelist.py
+    • Load uid_whitelist.csv at startup
+    • Lookup function: uid → student info or None
+  
+  src/services/log_store.py
+    • In-memory list of access logs
+    • Add, get recent, get by ID
+  
+  src/services/core_business_client.py
+    • HTTP client for Core Business
+    • Report access events (optional)
+    • Graceful degradation if offline
+  
+  src/routes/access.py
+    • POST /access/check - Manual validation
+    • GET /access/logs/recent - Query logs
+    • GET /access/logs/{logId} - Get specific log
+    • POST /access/sync - Sync with Core
+  
+  src/routes/health.py
+    • GET /health - Health check (REQUIRED)
+  
+  src/routes/gates.py
+    • GET /gates/{gateId}/status - Gate status
+  
+  src/models/schemas.py
+    • AccessEvent - Output event model
+    • AccessCheckRequest - API request model
+    • Pydantic validation
+
+
+╔═══════════════════════════════════════════════════════════════════════════╗
+║  TIMING                                                                   ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+  Pi Simulator → MQTT:     Every ~10 seconds
+  Access Gate Processing:  < 100ms
+  MQTT Publish:           ~50ms
+  Core Business Report:   ~100ms (async, non-blocking)
+  
+  Total latency:          < 200ms end-to-end
+
+
+╔═══════════════════════════════════════════════════════════════════════════╗
+║  ERROR HANDLING                                                           ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+  Scenario 1: Missing fields in MQTT payload
+    → Log warning
+    → Skip event
+    → Continue listening
+  
+  Scenario 2: Invalid JSON
+    → Log error
+    → Skip event
+    → Continue listening
+  
+  Scenario 3: MQTT disconnect
+    → Auto-reconnect (paho library)
+    → Log warning
+    → Resume when reconnected
+  
+  Scenario 4: Core Business offline
+    → Log debug message
+    → Continue processing
+    → No crash (graceful degradation)
+  
+  Scenario 5: Whitelist file missing
+    → Log error at startup
+    → Service starts with empty whitelist
+    → All UIDs → DENIED
+
+
+╔═══════════════════════════════════════════════════════════════════════════╗
+║  DEMO FLOW EXPLANATION                                                    ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+  "Access Gate nhận raw RFID UID từ Pi Simulator qua MQTT..."
+  
+  "Mỗi 10 giây có một event về, chúng tôi validate với whitelist..."
+  
+  "Nếu UID hợp lệ, gắn thông tin sinh viên và publish kết quả GRANTED..."
+  
+  "Nếu UID không hợp lệ, publish DENIED với lý do uid_not_found..."
+  
+  "Core Business và Analytics subscribe topic để nhận events real-time..."
+  
+  "Ngoài ra họ có thể query REST API của chúng tôi để lấy thêm thông tin..."
+  
+  "Service có error handling tốt, không crash nếu Core Business offline..."
+

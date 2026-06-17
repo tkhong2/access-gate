@@ -1,0 +1,552 @@
+{
+  "info": {
+    "name": "Access Gate Service — Test Collection",
+    "_postman_id": "access-gate-b3-collection",
+    "description": "Postman collection để test Access Gate Service API endpoints theo openapi.yaml contract",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000",
+      "type": "string"
+    },
+    {
+      "key": "valid_uid",
+      "value": "04:A1:B2:C3:D4:03",
+      "type": "string"
+    },
+    {
+      "key": "invalid_uid",
+      "value": "7A:9B:11:22:33:04",
+      "type": "string"
+    },
+    {
+      "key": "gate_id",
+      "value": "gate-a",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health Check",
+      "item": [
+        {
+          "name": "GET /health - Service is running",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Response has correct schema\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData).to.have.property('status');",
+                  "    pm.expect(jsonData).to.have.property('service');",
+                  "    pm.expect(jsonData).to.have.property('version');",
+                  "    pm.expect(jsonData).to.have.property('timestamp');",
+                  "});",
+                  "",
+                  "pm.test(\"Service status is OK\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.status).to.eql('OK');",
+                  "    pm.expect(jsonData.service).to.eql('access-gate');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/health",
+              "host": ["{{base_url}}"],
+              "path": ["health"]
+            },
+            "description": "Endpoint bắt buộc cho mọi service. Kiểm tra service đang hoạt động."
+          },
+          "response": []
+        },
+        {
+          "name": "GET / - Root endpoint",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Response contains service info\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData).to.have.property('service');",
+                  "    pm.expect(jsonData).to.have.property('docs');",
+                  "    pm.expect(jsonData.service).to.eql('access-gate');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/",
+              "host": ["{{base_url}}"],
+              "path": [""]
+            }
+          },
+          "response": []
+        }
+      ],
+      "description": "Health check endpoints"
+    },
+    {
+      "name": "Access Control",
+      "item": [
+        {
+          "name": "POST /access/check - Valid UID (ALLOW)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Decision is ALLOW\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.decisionType).to.eql('ALLOW');",
+                  "    pm.expect(jsonData.allow).to.be.true;",
+                  "});",
+                  "",
+                  "pm.test(\"Response contains student info\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData).to.have.property('studentInfo');",
+                  "    pm.expect(jsonData.studentInfo).to.have.property('student_id');",
+                  "    pm.expect(jsonData.studentInfo).to.have.property('full_name');",
+                  "});",
+                  "",
+                  "pm.test(\"Contains logId and decisionId\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData).to.have.property('logId');",
+                  "    pm.expect(jsonData).to.have.property('decisionId');",
+                  "    pm.expect(jsonData).to.have.property('policyId');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cardId\": \"{{valid_uid}}\",\n  \"gateId\": \"{{gate_id}}\",\n  \"timestamp\": \"{{$isoTimestamp}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/access/check",
+              "host": ["{{base_url}}"],
+              "path": ["access", "check"]
+            },
+            "description": "Test với UID hợp lệ trong whitelist. Mong đợi ALLOW."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /access/check - Invalid UID (DENY)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Decision is DENY\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.decisionType).to.eql('DENY');",
+                  "    pm.expect(jsonData.allow).to.be.false;",
+                  "});",
+                  "",
+                  "pm.test(\"Contains reasonCode\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData).to.have.property('reasonCode');",
+                  "    pm.expect(jsonData.reasonCode).to.eql('CARD_NOT_IN_WHITELIST');",
+                  "});",
+                  "",
+                  "pm.test(\"Contains logId\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData).to.have.property('logId');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cardId\": \"{{invalid_uid}}\",\n  \"gateId\": \"{{gate_id}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/access/check",
+              "host": ["{{base_url}}"],
+              "path": ["access", "check"]
+            },
+            "description": "Test với UID không có trong whitelist. Mong đợi DENY."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /access/check - Missing cardId (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 422 (Unprocessable Entity)\", function () {",
+                  "    pm.response.to.have.status(422);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"gateId\": \"{{gate_id}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/access/check",
+              "host": ["{{base_url}}"],
+              "path": ["access", "check"]
+            },
+            "description": "Test validation: thiếu field bắt buộc cardId"
+          },
+          "response": []
+        },
+        {
+          "name": "POST /access/sync - Sync with Core Business",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "// Note: This may fail with 503 if Core Business is not running",
+                  "// That's expected behavior - test passes if we get 200 OR 503",
+                  "",
+                  "pm.test(\"Status code is 200 or 503\", function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 503]);",
+                  "});",
+                  "",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test(\"Response has sync stats\", function () {",
+                  "        var jsonData = pm.response.json();",
+                  "        pm.expect(jsonData).to.have.property('message');",
+                  "        pm.expect(jsonData).to.have.property('total_logs');",
+                  "        pm.expect(jsonData).to.have.property('synced');",
+                  "        pm.expect(jsonData).to.have.property('failed');",
+                  "        pm.expect(jsonData).to.have.property('core_business_url');",
+                  "    });",
+                  "}",
+                  "",
+                  "if (pm.response.code === 503) {",
+                  "    pm.test(\"Core Business unavailable (expected)\", function () {",
+                  "        console.log('Core Business Service is not available - this is OK for testing');",
+                  "    });",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": ""
+            },
+            "url": {
+              "raw": "{{base_url}}/access/sync",
+              "host": ["{{base_url}}"],
+              "path": ["access", "sync"]
+            },
+            "description": "Manual sync recent logs với Core Business Service. Returns 503 if Core is unavailable."
+          },
+          "response": []
+        }
+      ],
+      "description": "Access control endpoints"
+    },
+    {
+      "name": "Access Logs",
+      "item": [
+        {
+          "name": "GET /access/logs/recent - Default limit",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Response is array\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData).to.be.an('array');",
+                  "});",
+                  "",
+                  "pm.test(\"Each log has required fields\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    if (jsonData.length > 0) {",
+                  "        var log = jsonData[0];",
+                  "        pm.expect(log).to.have.property('logId');",
+                  "        pm.expect(log).to.have.property('cardId');",
+                  "        pm.expect(log).to.have.property('gateId');",
+                  "        pm.expect(log).to.have.property('direction');",
+                  "        pm.expect(log).to.have.property('status');",
+                  "        pm.expect(log).to.have.property('timestamp');",
+                  "    }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/access/logs/recent",
+              "host": ["{{base_url}}"],
+              "path": ["access", "logs", "recent"]
+            },
+            "description": "Lấy danh sách log gần đây (mặc định 10 records)"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /access/logs/recent - Custom limit",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Returns array\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData).to.be.an('array');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/access/logs/recent?limit=5",
+              "host": ["{{base_url}}"],
+              "path": ["access", "logs", "recent"],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "5"
+                }
+              ]
+            },
+            "description": "Test với limit parameter custom"
+          },
+          "response": []
+        }
+      ],
+      "description": "Access logs retrieval for audit"
+    },
+    {
+      "name": "Gates",
+      "item": [
+        {
+          "name": "GET /gates/{gateId}/status - Gate A",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Response has gate status\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData).to.have.property('gateId');",
+                  "    pm.expect(jsonData).to.have.property('status');",
+                  "    pm.expect(jsonData).to.have.property('lastUpdated');",
+                  "});",
+                  "",
+                  "pm.test(\"Status is valid enum\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(['OPEN', 'CLOSED', 'MAINTENANCE']).to.include(jsonData.status);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/gates/{{gate_id}}/status",
+              "host": ["{{base_url}}"],
+              "path": ["gates", "{{gate_id}}", "status"]
+            },
+            "description": "Kiểm tra trạng thái gate"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /gates/{gateId}/status - Unknown Gate (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 404\", function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/gates/unknown-gate-999/status",
+              "host": ["{{base_url}}"],
+              "path": ["gates", "unknown-gate-999", "status"]
+            },
+            "description": "Test với gate không tồn tại"
+          },
+          "response": []
+        }
+      ],
+      "description": "Gate status operations"
+    },
+    {
+      "name": "Cards",
+      "item": [
+        {
+          "name": "GET /cards/{cardId} - Valid UID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Response has card info\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData).to.have.property('cardId');",
+                  "    pm.expect(jsonData).to.have.property('ownerName');",
+                  "    pm.expect(jsonData).to.have.property('cardStatus');",
+                  "});",
+                  "",
+                  "pm.test(\"Card status is ACTIVE\", function () {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.cardStatus).to.eql('ACTIVE');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/cards/{{valid_uid}}",
+              "host": ["{{base_url}}"],
+              "path": ["cards", "{{valid_uid}}"]
+            },
+            "description": "Tra cứu thông tin card/UID từ whitelist"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /cards/{cardId} - Invalid UID (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 404\", function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/cards/{{invalid_uid}}",
+              "host": ["{{base_url}}"],
+              "path": ["cards", "{{invalid_uid}}"]
+            },
+            "description": "Test với UID không có trong whitelist"
+          },
+          "response": []
+        }
+      ],
+      "description": "Card information operations"
+    }
+  ]
+}

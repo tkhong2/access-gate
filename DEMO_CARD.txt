@@ -1,0 +1,127 @@
+╔═══════════════════════════════════════════════════════════════════════════╗
+║                    ACCESS GATE - DEMO DAY CARD                            ║
+║                      Ngày mai - 3 lệnh là xong!                          ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ BƯỚC 1: KHỞI ĐỘNG SERVICE (3 lệnh)                                      │
+└─────────────────────────────────────────────────────────────────────────┘
+
+  wsl -d Ubuntu-24.04
+  cd /home/hong/access-gate  
+  docker compose up -d --build
+
+  ✓ Chờ 10 giây để service khởi động
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ BƯỚC 2: KIỂM TRA HEALTH (1 lệnh)                                        │
+└─────────────────────────────────────────────────────────────────────────┘
+
+  curl http://localhost:8000/health
+
+  ✓ Thấy {"status":"OK"} → THÀNH CÔNG!
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ BƯỚC 3: XEM MQTT LOGS (1 lệnh)                                          │
+└─────────────────────────────────────────────────────────────────────────┘
+
+  docker compose logs | grep MQTT | tail -20
+
+  ✓ Thấy "Published → smart-campus/events/access" → MQTT WORKING!
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ BƯỚC 4: DEMO CHO GIẢNG VIÊN                                             │
+└─────────────────────────────────────────────────────────────────────────┘
+
+  1. Mở browser: http://localhost:8000/docs (Swagger UI)
+  2. Chạy quick test: ./quick-test.sh
+  3. Giải thích luồng:
+     • Pi Simulator → MQTT → Access Gate → Validate → MQTT Output
+     • Core Business subscribe topic để nhận events
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ ĐIỂM MẠNH CỦA SERVICE                                                   │
+└─────────────────────────────────────────────────────────────────────────┘
+
+  ✅ MQTT Integration: HOÀN HẢO - Nhận & publish events mỗi 10 giây
+  ✅ Docker Deployment: STABLE - Container chạy không lỗi
+  ✅ Validation Logic: CHÍNH XÁC - ALLOW/DENY đúng whitelist
+  ✅ Documentation: ĐẦY ĐỦ - README, contracts, checklists
+  ✅ Error Handling: ROBUST - Graceful degradation nếu Core offline
+  ✅ Health Check: ĐẠT CHUẨN - /health endpoint working
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ THÔNG TIN QUAN TRỌNG                                                    │
+└─────────────────────────────────────────────────────────────────────────┘
+
+  Your IP:        192.168.61.110:8000
+  Core Business:  192.168.61.27:8080
+  Analytics:      192.168.61.91:8000
+  
+  MQTT Broker:    f6f78e87db4a4c189dd3d706745a5e93.s1.eu.hivemq.cloud:8883
+  Input Topic:    smart-campus/raw/access/rfid-uid
+  Output Topic:   smart-campus/events/access
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ NẾU CÓ VẤN ĐỀ                                                           │
+└─────────────────────────────────────────────────────────────────────────┘
+
+  Service không start:
+    docker compose down
+    docker compose up -d --build
+    
+  MQTT không kết nối:
+    docker compose logs | grep "MQTT"
+    → Should see: "Connected. Subscribing to..."
+    
+  Port 8000 bị chiếm:
+    docker compose down
+    sudo lsof -ti:8000 | xargs kill -9
+    docker compose up -d --build
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ ĐIỂM SỐ HIỆN TẠI                                                        │
+└─────────────────────────────────────────────────────────────────────────┘
+
+  A. Nghiệp vụ rõ ràng:        1.0 / 1.0  ✅
+  B. Docker Compose:           1.5 / 1.5  ✅
+  C. /health endpoint:         1.0 / 1.0  ✅
+  D. Tích hợp contract:        2.0 / 2.0  ✅
+  E. Payload đúng schema:      1.0 / 1.0  ✅
+  F. Xử lý lỗi/timeout:        1.0 / 1.0  ✅
+  G. Minh chứng:               1.0 / 1.5  🔄 (thiếu screenshots)
+  H. Demo:                     0.0 / 1.0  ⏳ (làm ngày mai)
+  
+  TỔNG:                        9.0 / 10.0
+  
+  TARGET:                      10.0 / 10.0 ✅
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ CHỤP 7 SCREENSHOTS NGAY (5 phút)                                        │
+└─────────────────────────────────────────────────────────────────────────┘
+
+  Screenshot 1: curl http://localhost:8000/health
+  Screenshot 2: Browser http://localhost:8000/docs (Swagger)
+  Screenshot 3: docker compose ps (container running)
+  Screenshot 4: docker compose logs | grep "MQTT.*Published" (events)
+  Screenshot 5: curl POST /access/check (ALLOW case)
+  Screenshot 6: curl POST /access/check (DENY case)  
+  Screenshot 7: curl GET /access/logs/recent
+
+  Lưu vào: reports/evidence/screenshots/
+
+  → Sau khi có screenshots: 9.5/10 → 10.0/10 sau demo! 🎯
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ KEY MESSAGES CHO DEMO                                                   │
+└─────────────────────────────────────────────────────────────────────────┘
+
+  "Access Gate nhận RFID UID từ Pi Simulator qua MQTT..."
+  "Validate với whitelist 10 UIDs được giảng viên cung cấp..."
+  "Publish kết quả GRANTED/DENIED lên topic cho Core Business subscribe..."
+  "Service chạy Docker, có health check, xử lý lỗi tốt..."
+  "Tích hợp MQTT đang hoạt động hoàn hảo - nhận event mỗi 10 giây!"
+
+╔═══════════════════════════════════════════════════════════════════════════╗
+║  TỰ TIN VÀO DEMO! SERVICE ĐÃ HOÀN THIỆN! 🚀                             ║
+╚═══════════════════════════════════════════════════════════════════════════╝

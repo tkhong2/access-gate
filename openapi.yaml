@@ -1,0 +1,643 @@
+openapi: 3.1.0
+
+info:
+  title: Smart Campus API Contract — Access Gate Service
+  version: 1.0.0
+  description: |
+    API contract cho Access Gate Service trong Smart Campus Operations Platform.
+    
+    **Service Boundary:**
+    - Nhận UID RFID từ HiveMQ (MQTT) topic: `smart-campus/raw/access/rfid-uid`
+    - Đối chiếu với `uid_whitelist.csv`
+    - Publish kết quả lên topic: `smart-campus/events/access`
+    - Cung cấp REST API cho Core Business để audit và query
+    
+    **Provider:** Access Gate Service (Nhóm B3)
+    **Consumers:** Core Business, Analytics, Notification
+  contact:
+    name: Nhóm B3 - Access Gate
+    email: team-access-gate@campus.local
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://localhost:8000
+    description: Local Development
+  - url: http://access-gate:8000
+    description: Docker Compose (internal network)
+  - url: http://172.20.10.x:8000
+    description: Demo Day - iPhone Hotspot LAN
+
+tags:
+  - name: health
+    description: Service health check
+  - name: access
+    description: Access control operations
+  - name: access-logs
+    description: Access log retrieval for audit
+  - name: gates
+    description: Gate status operations
+  - name: cards
+    description: Card (UID) information operations
+
+security:
+  - bearerAuth: []
+
+paths:
+  /:
+    get:
+      operationId: getRoot
+      summary: Service root endpoint
+      tags: [health]
+      security: []
+      responses:
+        '200':
+          description: Service information
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  service:
+                    type: string
+                    example: access-gate
+                  version:
+                    type: string
+                    example: 1.0.0
+                  docs:
+                    type: string
+                    example: /docs
+                  health:
+                    type: string
+                    example: /health
+
+  /health:
+    get:
+      operationId: getHealthStatus
+      summary: Health check endpoint
+      description: |
+        Endpoint bắt buộc cho mọi service trong Smart Campus.
+        Trả về 200 OK khi service đang hoạt động.
+      tags: [health]
+      security: []
+      responses:
+        '200':
+          description: Service is running
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
+              example:
+                status: OK
+                service: access-gate
+                version: 1.0.0
+                timestamp: "2026-06-16T10:30:00Z"
+        '503':
+          description: Service unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+  /access/check:
+    post:
+      operationId: checkAccess
+      summary: Check access permission
+      description: |
+        Core Business gọi endpoint này để kiểm tra quyền truy cập.
+        Access Gate tra cứu cardId (UID) trong whitelist và trả về quyết định ALLOW hoặc DENY.
+      tags: [access]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccessCheckRequest'
+            example:
+              cardId: "04:A1:B2:C3:D4:03"
+              gateId: gate-a
+              timestamp: "2026-06-16T10:30:00Z"
+      responses:
+        '200':
+          description: Access decision result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessDecision'
+              examples:
+                allowed:
+                  summary: Access Granted
+                  value:
+                    decisionType: ALLOW
+                    decisionId: "550e8400-e29b-41d4-a716-446655440000"
+                    allow: true
+                    policyId: POLICY-SV003
+                    studentInfo:
+                      student_id: SV003
+                      full_name: Le Minh Cuong
+                      class_name: CNTT-K19
+                    logId: "c9a8b7d6-e5f4-3210-9876-543210fedcba"
+                    expiresAt: null
+                denied:
+                  summary: Access Denied
+                  value:
+                    decisionType: DENY
+                    decisionId: "660e8400-e29b-41d4-a716-446655440001"
+                    allow: false
+                    reasonCode: CARD_NOT_IN_WHITELIST
+                    logId: "d1b2c3e4-f5a6-7890-abcd-ef1234567890"
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /access/logs/recent:
+    get:
+      operationId: getRecentAccessLogs
+      summary: Get recent access logs
+      description: |
+        Core Business hoặc Analytics lấy danh sách log quẹt thẻ gần đây từ Access Gate để audit.
+        Logs bao gồm cả ALLOW và DENY events.
+      tags: [access-logs]
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+          description: Số lượng log trả về (mặc định 10)
+      responses:
+        '200':
+          description: Recent access logs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AccessLog'
+              example:
+                - logId: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+                  cardId: "04:A1:B2:C3:D4:03"
+                  gateId: gate-a
+                  direction: IN
+                  status: ALLOW
+                  timestamp: "2026-06-16T10:30:00Z"
+                  operatorNote: null
+                - logId: "b2c3d4e5-f6a7-8901-bcde-f12345678901"
+                  cardId: "7A:9B:11:22:33:04"
+                  gateId: gate-a
+                  direction: IN
+                  status: DENY
+                  timestamp: "2026-06-16T10:29:45Z"
+                  operatorNote: Unknown card
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /access/logs/{logId}:
+    get:
+      operationId: getAccessLogById
+      summary: Get access log detail
+      description: Lấy chi tiết log quẹt thẻ theo logId để audit hoặc dispute.
+      tags: [access-logs]
+      parameters:
+        - name: logId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: UUID của log cần tra cứu
+      responses:
+        '200':
+          description: Access log detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessLog'
+              example:
+                logId: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+                cardId: "04:A1:B2:C3:D4:03"
+                gateId: gate-a
+                direction: IN
+                status: ALLOW
+                timestamp: "2026-06-16T10:30:00Z"
+                operatorNote: null
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /gates/{gateId}/status:
+    get:
+      operationId: getGateStatus
+      summary: Get gate status
+      description: |
+        Truy vấn trạng thái hiện tại của gate (OPEN, CLOSED, MAINTENANCE).
+        Core Business có thể dùng để kiểm tra gate có sẵn sàng trước khi cho phép truy cập.
+      tags: [gates]
+      parameters:
+        - name: gateId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: ID của gate cần kiểm tra
+          example: gate-a
+      responses:
+        '200':
+          description: Gate status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GateStatus'
+              example:
+                gateId: gate-a
+                status: OPEN
+                lastUpdated: "2026-06-16T10:30:00Z"
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /cards/{cardId}:
+    get:
+      operationId: getCardInformation
+      summary: Get card (UID) information
+      description: |
+        Truy vấn thông tin card/UID từ Access Gate.
+        cardId là UID RFID dạng `04:A1:B2:C3:D4:01`.
+        Endpoint này tra cứu trong whitelist và trả về thông tin chủ thẻ.
+      tags: [cards]
+      parameters:
+        - name: cardId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: UID RFID của thẻ
+          example: "04:A1:B2:C3:D4:03"
+      responses:
+        '200':
+          description: Card information
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardInfo'
+              example:
+                cardId: "04:A1:B2:C3:D4:03"
+                ownerName: Le Minh Cuong
+                cardStatus: ACTIVE
+                expiresAt: null
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /access/sync:
+    post:
+      operationId: syncWithCore
+      summary: Sync logs with Core Business
+      description: |
+        Manual trigger để sync recent access logs với Core Business Service.
+        Hữu ích khi Core Business restart hoặc cần re-sync data.
+        Access Gate sẽ gửi 50 logs gần nhất tới Core Business.
+      tags: [access]
+      responses:
+        '200':
+          description: Sync completed successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - message
+                  - total_logs
+                  - synced
+                  - failed
+                  - core_business_url
+                properties:
+                  message:
+                    type: string
+                    example: Sync completed
+                  total_logs:
+                    type: integer
+                    description: Total number of logs attempted to sync
+                    example: 50
+                  synced:
+                    type: integer
+                    description: Number of logs successfully synced
+                    example: 48
+                  failed:
+                    type: integer
+                    description: Number of logs failed to sync
+                    example: 2
+                  core_business_url:
+                    type: string
+                    description: Core Business Service URL used
+                    example: http://core-business:8000
+              example:
+                message: Sync completed
+                total_logs: 50
+                synced: 48
+                failed: 2
+                core_business_url: http://core-business:8000
+        '503':
+          description: Core Business Service unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://access-gate.campus.local/problems/service-unavailable
+                title: Service Unavailable
+                status: 503
+                detail: Core Business Service is not available
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token cho authentication (optional trong demo)
+
+  schemas:
+    HealthStatus:
+      type: object
+      required:
+        - status
+        - service
+        - version
+        - timestamp
+      properties:
+        status:
+          type: string
+          enum: [OK, DEGRADED, ERROR]
+          example: OK
+        service:
+          type: string
+          example: access-gate
+        version:
+          type: string
+          example: 1.0.0
+        timestamp:
+          type: string
+          format: date-time
+
+    AccessCheckRequest:
+      type: object
+      required:
+        - cardId
+        - gateId
+      properties:
+        cardId:
+          type: string
+          description: UID RFID của thẻ (vd 04:A1:B2:C3:D4:01)
+          example: "04:A1:B2:C3:D4:03"
+        gateId:
+          type: string
+          description: ID của gate
+          example: gate-a
+        timestamp:
+          type: string
+          format: date-time
+          description: Timestamp của request (optional)
+
+    AccessDecision:
+      oneOf:
+        - $ref: '#/components/schemas/AccessGranted'
+        - $ref: '#/components/schemas/AccessDenied'
+      discriminator:
+        propertyName: decisionType
+        mapping:
+          ALLOW: '#/components/schemas/AccessGranted'
+          DENY: '#/components/schemas/AccessDenied'
+
+    AccessGranted:
+      type: object
+      required:
+        - decisionType
+        - decisionId
+        - allow
+      properties:
+        decisionType:
+          type: string
+          const: ALLOW
+        decisionId:
+          type: string
+          format: uuid
+        allow:
+          type: boolean
+          const: true
+        policyId:
+          type: string
+          description: Policy ID tương ứng với student
+          example: POLICY-SV003
+        studentInfo:
+          type: object
+          properties:
+            student_id:
+              type: string
+            full_name:
+              type: string
+            class_name:
+              type: string
+        logId:
+          type: string
+          format: uuid
+          description: ID của log entry được tạo
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    AccessDenied:
+      type: object
+      required:
+        - decisionType
+        - decisionId
+        - reasonCode
+      properties:
+        decisionType:
+          type: string
+          const: DENY
+        decisionId:
+          type: string
+          format: uuid
+        allow:
+          type: boolean
+          const: false
+        reasonCode:
+          type: string
+          enum:
+            - CARD_NOT_IN_WHITELIST
+            - CARD_BLOCKED
+            - CARD_EXPIRED
+            - GATE_CLOSED
+            - OUTSIDE_ALLOWED_TIME
+          example: CARD_NOT_IN_WHITELIST
+        logId:
+          type: string
+          format: uuid
+          description: ID của log entry được tạo
+
+    AccessLog:
+      type: object
+      required:
+        - logId
+        - cardId
+        - gateId
+        - direction
+        - status
+        - timestamp
+      properties:
+        logId:
+          type: string
+          format: uuid
+        cardId:
+          type: string
+          description: UID RFID
+          example: "04:A1:B2:C3:D4:03"
+        gateId:
+          type: string
+          example: gate-a
+        direction:
+          type: string
+          enum: [IN, OUT]
+        status:
+          type: string
+          enum: [ALLOW, DENY]
+        timestamp:
+          type: string
+          format: date-time
+        operatorNote:
+          type: string
+          nullable: true
+          description: Ghi chú từ operator (optional)
+
+    GateStatus:
+      type: object
+      required:
+        - gateId
+        - status
+      properties:
+        gateId:
+          type: string
+          example: gate-a
+        status:
+          type: string
+          enum: [OPEN, CLOSED, MAINTENANCE]
+        lastUpdated:
+          type: string
+          format: date-time
+
+    CardInfo:
+      type: object
+      required:
+        - cardId
+        - ownerName
+        - cardStatus
+      properties:
+        cardId:
+          type: string
+          description: UID RFID
+          example: "04:A1:B2:C3:D4:03"
+        ownerName:
+          type: string
+          description: Tên chủ thẻ
+          example: Le Minh Cuong
+        cardStatus:
+          type: string
+          enum: [ACTIVE, BLOCKED, EXPIRED]
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    Problem:
+      type: object
+      required:
+        - type
+        - title
+        - status
+      properties:
+        type:
+          type: string
+          format: uri
+          example: https://example.com/problems/general
+        title:
+          type: string
+          example: Bad Request
+        status:
+          type: integer
+          example: 400
+        detail:
+          type: string
+          nullable: true
+        instance:
+          type: string
+          format: uri
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+
+  responses:
+    BadRequest:
+      description: Invalid payload or malformed request
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://access-gate.campus.local/problems/bad-request
+            title: Bad Request
+            status: 400
+            detail: Missing required field 'cardId'
+            timestamp: "2026-06-16T10:30:00Z"
+
+    Unauthorized:
+      description: Unauthorized request (missing or invalid auth token)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://access-gate.campus.local/problems/unauthorized
+            title: Unauthorized
+            status: 401
+            detail: Bearer token missing or invalid
+
+    NotFound:
+      description: Resource not found
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://access-gate.campus.local/problems/not-found
+            title: Not Found
+            status: 404
+            detail: Log with ID 'xyz' not found
+
+    InternalServerError:
+      description: Internal server error
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://access-gate.campus.local/problems/internal-error
+            title: Internal Server Error
+            status: 500
+            detail: An unexpected error occurred

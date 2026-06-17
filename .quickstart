@@ -1,0 +1,55 @@
+╔═══════════════════════════════════════════════════════════════════════╗
+║                   ACCESS GATE SERVICE - QUICK START                   ║
+╠═══════════════════════════════════════════════════════════════════════╣
+║                                                                       ║
+║  📦 SETUP                                                             ║
+║  ─────────────────────────────────────────────────────────────────   ║
+║  1. cp .env.example .env                                              ║
+║  2. docker compose up -d --build                                      ║
+║  3. curl http://localhost:8000/health                                 ║
+║                                                                       ║
+║  🔧 MAKEFILE COMMANDS                                                 ║
+║  ─────────────────────────────────────────────────────────────────   ║
+║  make help       - Show all commands                                  ║
+║  make up-d       - Start service (background)                         ║
+║  make down       - Stop service                                       ║
+║  make logs       - View logs                                          ║
+║  make health     - Check health                                       ║
+║  make test       - Run API tests                                      ║
+║  make rebuild    - Rebuild and restart                                ║
+║                                                                       ║
+║  🌐 ENDPOINTS                                                         ║
+║  ─────────────────────────────────────────────────────────────────   ║
+║  http://localhost:8000/                  - Service info               ║
+║  http://localhost:8000/health            - Health check               ║
+║  http://localhost:8000/docs              - Swagger UI                 ║
+║  http://localhost:8000/access/check      - Check access               ║
+║  http://localhost:8000/access/logs/recent - Recent logs               ║
+║                                                                       ║
+║  📡 MQTT                                                              ║
+║  ─────────────────────────────────────────────────────────────────   ║
+║  Broker: f6f78e87db4a4c189dd3d706745a5e93.s1.eu.hivemq.cloud          ║
+║  Port: 8883 (MQTTS/TLS)                                               ║
+║  Input: smart-campus/raw/access/rfid-uid                              ║
+║  Output: smart-campus/events/access                                   ║
+║                                                                       ║
+║  📄 DOCUMENTATION                                                     ║
+║  ─────────────────────────────────────────────────────────────────   ║
+║  README.md                    - Main documentation                    ║
+║  RUN_COMPOSE.md               - Docker Compose guide                  ║
+║  contracts/access-gate.openapi.yaml - API contract                    ║
+║  checklists/readiness-checklist.md  - Pre-demo checklist              ║
+║                                                                       ║
+║  🧪 TESTING                                                           ║
+║  ─────────────────────────────────────────────────────────────────   ║
+║  Postman: Import postman/access-gate.postman_collection.json          ║
+║  Environment: postman/environments/_local.postman_environment.json    ║
+║                                                                       ║
+║  🎯 DEMO DAY                                                          ║
+║  ─────────────────────────────────────────────────────────────────   ║
+║  1. Connect to iPhone hotspot Product B                               ║
+║  2. Get IP: ifconfig | grep "inet "                                   ║
+║  3. docker compose up -d --build                                      ║
+║  4. Test: curl http://<IP>:8000/health                                ║
+║                                                                       ║
+╚═══════════════════════════════════════════════════════════════════════╝
