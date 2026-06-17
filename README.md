@@ -15,20 +15,20 @@
 **🚀 Getting Started (Pick ONE):**
 - [START.txt](START.txt) - Ultra quick (3 lệnh)
 - [DEMO_CARD.txt](DEMO_CARD.txt) - Quick reference card
-- [RUN_COMPOSE.md](RUN_COMPOSE.md) - Detailed Docker guide
+- [docs/RUN_COMPOSE.md](docs/RUN_COMPOSE.md) - Detailed Docker guide
 
 **📋 Demo Day:**
-- [DEMO_GUIDE.md](DEMO_GUIDE.md) - Comprehensive demo guide
+- [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md) - Comprehensive demo guide
 - [DEMO-CHECKLIST.txt](DEMO-CHECKLIST.txt) - Step-by-step checklist (print this!)
-- [CHUP-SCREENSHOTS.md](CHUP-SCREENSHOTS.md) - Screenshot guide (5 phút)
+- [docs/CHUP-SCREENSHOTS.md](docs/CHUP-SCREENSHOTS.md) - Screenshot guide (5 phút)
 
 **📊 Project Info:**
-- [SUMMARY.md](SUMMARY.md) - Project summary & achievements
+- [docs/SUMMARY.md](docs/SUMMARY.md) - Project summary & achievements
 - [checklists/service-boundary.md](checklists/service-boundary.md) - Architecture diagram
 - [contracts/access-gate.openapi.yaml](contracts/access-gate.openapi.yaml) - API contract
 
 **🐛 If Problems:**
-- [TROUBLESHOOTING.md](TROUBLESHOOTING.md) - Common issues & solutions
+- [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) - Common issues & solutions
 
 ---
 
